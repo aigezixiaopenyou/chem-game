@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>化学方程式大逃杀 Pro</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Microsoft YaHei', sans-serif;
+    background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+    color: #fff;
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+  }
+  .container { text-align: center; width: 90%; max-width: 500px; }
+  h1 { font-size: 2rem; margin-bottom: 10px; text-shadow: 0 0 20px rgba(0,200,255,0.5); }
+  
+  .score-board { font-size: 1.2rem; margin-bottom: 10px; color: #aaa; display: flex; justify-content: space-around; }
+  .score-board span { color: #00d4ff; font-weight: bold; font-size: 1.5rem; }
+  .best-score span { color: #ffaa00; }
+
+  .question-box {
+    background: rgba(255,255,255,0.08);
+    border: 2px solid rgba(0,200,255,0.3);
+    border-radius: 16px;
+    padding: 30px;
+    margin-bottom: 20px;
+    font-size: 1.6rem;
+    min-height: 100px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s;
+  }
+  .question-box.correct { border-color: #00ff88; background: rgba(0,255,136,0.15); transform: scale(1.02); }
+  .question-box.wrong { border-color: #ff4444; background: rgba(255,68,68,0.15); animation: shake 0.5s; }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-10px); }
+    75% { transform: translateX(10px); }
+  }
+
+  .timer-bar { width: 100%; height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; margin-bottom: 20px; overflow: hidden; }
+  .timer-fill { height: 100%; background: linear-gradient(90deg, #00d4ff, #00ff88); border-radius: 3px; transition: width 0.1s linear; }
+
+  input {
+    width: 100%; padding: 15px 20px; font-size: 1.2rem;
+    border: 2px solid rgba(0,200,255,0.3); border-radius: 12px;
+    background: rgba(255,255,255,0.05); color: #fff; outline: none;
+    margin-bottom: 15px; text-align: center;
+  }
+  input:focus { border-color: #00d4ff; }
+
+  button {
+    padding: 15px 40px; font-size: 1.1rem; border: none; border-radius: 12px;
+    background: linear-gradient(135deg, #00d4ff, #0088ff); color: #fff;
+    cursor: pointer; transition: transform 0.2s, box-shadow 0.2s;
+  }
+  button:hover { transform: scale(1.05); box-shadow: 0 0 25px rgba(0,150,255,0.5); }
+
+  .hint { font-size: 0.85rem; color: #888; margin-top: 10px; }
+  .answer-display { font-size: 1rem; color: #ffaa00; margin-top: 8px; min-height: 1.5em; }
+  
+  .game-over { display: none; }
+  .game-over h2 { font-size: 2.5rem; margin-bottom: 15px; color: #ff4444; }
+  .game-over p { font-size: 1.3rem; margin-bottom: 25px; color: #ccc; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div id="gameScreen">
+    <h1>⚗️ 化学方程式大逃杀 Pro</h1>
+    <div class="score-board">
+      <div>存活轮数：<span id="score">0</span></div>
+      <div class="best-score">历史最高：<span id="bestScore">0</span></div>
+    </div>
+    <div class="timer-bar"><div class="timer-fill" id="timerFill"></div></div>
+    <div class="question-box" id="questionBox">准备开始...</div>
+    <div class="answer-display" id="answerDisplay"></div>
+    <input type="text" id="userInput" placeholder="输入配平方程式，如：2H2+O2=2H2O" disabled>
+    <br>
+    <button id="startBtn" onclick="startGame()">开始挑战</button>
+    <div class="hint">提示：用 = 或 → 连接，支持大小写、上下标混用，回车提交</div>
+  </div>
+
+  <div class="game-over" id="gameOverScreen">
+    <h2>💥 淘汰！</h2>
+    <p>你坚持了 <span id="finalScore" style="color:#00d4ff;font-size:2rem;">0</span> 轮</p>
+    <button onclick="startGame()">再来一局</button>
+  </div>
+</div>
+
+<script>
+// 扩充至30道初中核心方程式
+const questions = [
+  { q: "氢气 + 氧气 → ?", a: ["2h2+o2=2h2o","2h₂+o₂=2h₂o","2h2+o2→2h2o","2h₂+o₂→2h₂o"] },
+  { q: "铁 + 氧气 → ?", a: ["3fe+2o2=fe3o4","3fe+2o₂=fe₃o₄","3fe+2o2→fe3o4","3fe+2o₂→fe₃o₄"] },
+  { q: "碳 + 氧气（充分）→ ?", a: ["c+o2=co2","c+o₂=co₂","c+o2→co2","c+o₂→co₂"] },
+  { q: "碳 + 氧气（不充分）→ ?", a: ["2c+o2=2co","2c+o₂=2co","2c+o2→2co","2c+o₂→2co"] },
+  { q: "镁 + 氧气 → ?", a: ["2mg+o2=2mgo","2mg+o₂=2mgo","2mg+o2→2mgo","2mg+o₂→2mgo"] },
+  { q: "铝 + 氧气 → ?", a: ["4al+3o2=2al2o3","4al+3o₂=2al₂o₃","4al+3o2→2al2o3","4al+3o₂→2al₂o₃"] },
+  { q: "铜 + 氧气 → ?", a: ["2cu+o2=2cuo","2cu+o₂=2cuo","2cu+o2→2cuo","2cu+o₂→2cuo"] },
+  { q: "锌 + 稀硫酸 → ?", a: ["zn+h2so4=znso4+h2↑","zn+h₂so₄=znso₄+h₂↑","zn+h2so4→znso4+h2↑","zn+h₂so₄→znso₄+h₂↑"] },
+  { q: "铁 + 稀硫酸 → ?", a: ["fe+h2so4=feso4+h2↑","fe+h₂so₄=feso₄+h₂↑","fe+h2so4→feso4+h2↑","fe+h₂so₄→feso₄+h₂↑"] },
+  { q: "镁 + 稀盐酸 → ?", a: ["mg+2hcl=mgcl2+h2↑","mg+2hcl=mgcl₂+h₂↑","mg+2hcl→mgcl2+h2↑","mg+2hcl→mgcl₂+h₂↑"] },
+  { q: "碳酸钙 + 稀盐酸 → ?", a: ["caco3+2hcl=cacl2+h2o+co2↑","caco₃+2hcl=cacl₂+h₂o+co₂↑","caco3+2hcl→cacl2+h2o+co2↑","caco₃+2hcl→cacl₂+h₂o+co₂↑"] },
+  { q: "碳酸钠 + 稀盐酸 → ?", a: ["na2co3+2hcl=2nacl+h2o+co2↑","na₂co₃+2hcl=2nacl+h₂o+co₂↑","na2co3+2hcl→2nacl+h2o+co2↑","na₂co₃+2hcl→2nacl+h₂o+co₂↑"] },
+  { q: "氢氧化钠 + 盐酸 → ?", a: ["naoh+hcl=nacl+h2o","naoh+hcl=nacl+h₂o","naoh+hcl→nacl+h2o","naoh+hcl→nacl+h₂o"] },
+  { q: "氢氧化钙 + 盐酸 → ?", a: ["ca(oh)2+2hcl=cacl2+2h2o","ca(oh)₂+2hcl=cacl₂+2h₂o","ca(oh)2+2hcl→cacl2+2h2o","ca(oh)₂+2hcl→cacl₂+2h₂o"] },
+  { q: "水 → 电解 → ?", a: ["2h2o=2h2↑+o2↑","2h₂o=2h₂↑+o₂↑","2h2o→2h2↑+o2↑","2h₂o→2h₂↑+o₂↑"] },
+  { q: "甲烷 + 氧气 → ?", a: ["ch4+2o2=co2+2h2o","ch₄+2o₂=co₂+2h₂o","ch4+2o2→co2+2h2o","ch₄+2o₂→co₂+2h₂o"] },
+  { q: "一氧化碳 + 氧气 → ?", a: ["2co+o2=2co2","2co+o₂=2co₂","2co+o2→2co2","2co+o₂→2co₂"] },
+  { q: "氧化铜 + 氢气 → ?", a: ["cuo+h2=cu+h2o","cuo+h₂=cu+h₂o","cuo+h2→cu+h2o","cuo+h₂→cu+h₂o"] },
+  { q: "氧化铁 + 一氧化碳 → ?", a: ["fe2o3+3co=2fe+3co2","fe₂o₃+3co=2fe+3co₂","fe2o3+3co→2fe+3co2","fe₂o₃+3co→2fe+3co₂"] },
+  { q: "二氧化碳 + 水 → ?", a: ["co2+h2o=h2co3","co₂+h₂o=h₂co₃","co2+h2o→h2co3","co₂+h₂o→h₂co₃"] },
+  { q: "生石灰 + 水 → ?", a: ["cao+h2o=ca(oh)2","cao+h₂o=ca(oh)₂","cao+h2o→ca(oh)2","cao+h₂o→ca(oh)₂"] },
+  { q: "二氧化碳 + 澄清石灰水 → ?", a: ["co2+ca(oh)2=caco3↓+h2o","co₂+ca(oh)₂=caco₃↓+h₂o","co2+ca(oh)2→caco3↓+h2o","co₂+ca(oh)₂→caco₃↓+h₂o"] },
+  { q: "铜 + 硝酸银 → ?", a: ["cu+2agno=cu(no3)2+2ag","cu+2agno=cu(no₃)₂+2ag","cu+2agno→cu(no3)2+2ag","cu+2agno→cu(no₃)₂+2ag"] },
+  { q: "铁 + 硫酸铜 → ?", a: ["fe+cuso4=feso4+cu","fe+cuso₄=feso₄+cu","fe+cuso4→feso4+cu","fe+cuso₄→feso₄+cu"] },
+  { q: "过氧化氢 → 二氧化锰催化 → ?", a: ["2h2o2=2h2o+o2↑","2h₂o₂=2h₂o+o₂↑","2h2o2→2h2o+o2↑","2h₂o₂→2h₂o+o₂↑"] },
+  { q: "高锰酸钾 → 加热 → ?", a: ["2kmno4=k2mno4+mno2+o2↑","2kmno₄=k₂mno₄+mno₂+o₂↑","2kmno4→k2mno4+mno2+o2↑","2kmno₄→k₂mno₄+mno₂+o₂↑"] },
+  { q: "氯酸钾 → 二氧化锰催化加热 → ?", a: ["2kclo3=2kcl+3o2↑","2kclo₃=2kcl+3o₂↑","2kclo3→2kcl+3o2↑","2kclo₃→2kcl+3o₂↑"] },
+  { q: "碳酸 → 加热分解 → ?", a: ["h2co3=h2o+co2↑","h₂co₃=h₂o+co₂↑","h2co3→h2o+co2↑","h₂co₃→h₂o+co₂↑"] },
+  { q: "碳酸钙 → 高温煅烧 → ?", a: ["caco3=cao+co2↑","caco₃=cao+co₂↑","caco3→cao+co2↑","caco₃→cao+co₂↑"] },
+  { q: "硫 + 氧气 → ?", a: ["s+o2=so2","s+o₂=so₂","s+o2→so2","s+o₂→so₂"] },
+];
+
+let score = 0;
+let bestScore = localStorage.getItem('chemBestScore') || 0;
+let timer = null;
+let timeLeft = 0;
+// 答题时间改为30秒
+const TIME_LIMIT = 30000;
+let currentQ = null;
+let usedIndices = [];
+
+document.getElementById('bestScore').textContent = bestScore;
+
+// 标准化函数：转小写，去除上下标、箭头、气体沉淀符号和空格
+function normalize(str) {
+  return str.toLowerCase()
+    .replace(/₂/g,'2').replace(/₃/g,'3').replace(/₄/g,'4')
+    .replace(/↑/g,'').replace(/↓/g,'')
+    .replace(/→/g,'=').replace(/\s+/g,'')
+    .replace(/（.*?）/g,'').replace(/\(.*?\)/g,'');
+}
+
+function getNextQuestion() {
+  if (usedIndices.length >= questions.length) usedIndices = [];
+  let idx;
+  do { idx = Math.floor(Math.random() * questions.length); }
+  while (usedIndices.includes(idx));
+  usedIndices.push(idx);
+  return questions[idx];
+}
+
+function startGame() {
+  score = 0;
+  usedIndices = [];
+  document.getElementById('score').textContent = '0';
+  document.getElementById('gameScreen').style.display = 'block';
+  document.getElementById('gameOverScreen').style.display = 'none';
+  document.getElementById('userInput').disabled = false;
+  document.getElementById('userInput').value = '';
+  document.getElementById('startBtn').style.display = 'none';
+  document.getElementById('answerDisplay').textContent = '';
+  loadQuestion();
+}
+
+function loadQuestion() {
+  currentQ = getNextQuestion();
+  const box = document.getElementById('questionBox');
+  box.className = 'question-box';
+  box.textContent = currentQ.q;
+  document.getElementById('answerDisplay').textContent = '';
+  document.getElementById('userInput').value = '';
+  document.getElementById('userInput').focus();
+  startTimer();
+}
+
+function startTimer() {
+  clearInterval(timer);
+  timeLeft = TIME_LIMIT;
+  const fill = document.getElementById('timerFill');
+  fill.style.width = '100%';
+  timer = setInterval(() => {
+    timeLeft -= 50;
+    fill.style.width = (timeLeft / TIME_LIMIT * 100) + '%';
+    // 最后5秒变红提醒
+    if (timeLeft <= 5000) fill.style.background = 'linear-gradient(90deg,#ff4444,#ff8800)';
+    else fill.style.background = 'linear-gradient(90deg,#00d4ff,#00ff88)';
+    if (timeLeft <= 0) {
+      clearInterval(timer);
+      gameOver();
+    }
+  }, 50);
+}
+
+function checkAnswer() {
+  const input = document.getElementById('userInput').value.trim();
+  if (!input) return;
+  const normInput = normalize(input);
+  const correct = currentQ.a.some(ans => normalize(ans) === normInput);
+  const box = document.getElementById('questionBox');
+
+  if (correct) {
+    clearInterval(timer);
+    score++;
+    document.getElementById('score').textContent = score;
+    box.classList.add('correct');
+    document.getElementById('answerDisplay').textContent = '✅ 完美反应！';
+    setTimeout(loadQuestion, 800);
+  } else {
+    clearInterval(timer);
+    box.classList.add('wrong');
+    document.getElementById('answerDisplay').textContent = '❌ 实验失败！正确：' + currentQ.a[0];
+    setTimeout(gameOver, 1800);
+  }
+}
+
+function gameOver() {
+  clearInterval(timer);
+  document.getElementById('gameScreen').style.display = 'none';
+  document.getElementById('gameOverScreen').style.display = 'block';
+  document.getElementById('finalScore').textContent = score;
+  document.getElementById('userInput').disabled = true;
+  document.getElementById('startBtn').style.display = 'inline-block';
+
+  // 更新最高分
+  if (score > bestScore) {
+    bestScore = score;
+    localStorage.setItem('chemBestScore', bestScore);
+    document.getElementById('bestScore').textContent = bestScore;
+  }
+}
+
+document.getElementById('userInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') checkAnswer();
+});
+</script>
+</body>
+</html>
